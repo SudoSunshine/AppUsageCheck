@@ -1,4 +1,4 @@
-# app_usage_check.sh
+# App Usage Check.sh
 
 ![Status](https://img.shields.io/badge/status-beta-orange.svg)
 ![Shell](https://img.shields.io/badge/shell-bash-yellow.svg)
