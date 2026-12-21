@@ -1,13 +1,15 @@
 # App Usage Check.sh
 
-![Status](https://img.shields.io/badge/status-beta-orange.svg)
-![Shell](https://img.shields.io/badge/shell-bash-yellow.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Status](https://img.shields.io/badge/status-BETA-orange.svg)
 ![Version](https://img.shields.io/badge/version-1.0.29-green.svg)
-![Jamf Pro](https://img.shields.io/badge/Jamf%20Pro-11.0+-orange.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Shell](https://img.shields.io/badge/shell-bash-yellow.svg)
 ![macOS](https://img.shields.io/badge/macOS-13.0+-blue.svg)
+![Jamf Pro](https://img.shields.io/badge/Jamf%20Pro-10.32+-orange.svg)
 
-**Beta.** Tested against one Jamf Pro instance with three computers. Review it before you use it on your own data.
+> **BETA:** This script is under active development. Test it on a non-production Mac before relying on it.
+
+Tested against one Jamf Pro instance with three computers. Review it before you use it on your own data.
 
 Shows how many minutes an app was in front on each Mac, so you can find where it is rarely used. Minutes are per computer, not per person.
 
