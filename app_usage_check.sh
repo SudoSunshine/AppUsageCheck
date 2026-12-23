@@ -2,23 +2,37 @@
 #
 # app_usage_check.sh
 #
-# Shows how many minutes each app was in front on one computer, several computers, or a group,
-# using Jamf Pro app usage data. Minutes are per computer, not per person.
+# Author:   Ellie Romero (https://github.com/SudoSunshine)
+# Version:  1.0.29
+# Updated:  2026-12-21
 #
-# Beta: tested against a Jamf Pro sandbox only. See README.md for requirements, settings and output.
-# Run it from an admin workstation. Do not use it as a Jamf policy script: it handles credentials.
+# Shows how many minutes each app was in front on one computer, several computers,
+# or a group, using Jamf Pro app usage data. Minutes are per computer, not per person.
 #
-# Functions are numbered by section: 2.x helpers, 3.x authentication and HTTP, 4.x setup and prompts,
-# 5.x computer and group lookup, 6.x inventory, 7.x usage output, 8.x session and main.
-
+# Beta: tested against a Jamf Pro sandbox only. See README.md for requirements,
+# settings and output.
+#
+# Run:      From an admin workstation, in Terminal: ./app_usage_check.sh
+#           Do not use it as a Jamf policy script: it handles credentials.
+# Requires: macOS with curl, xmllint and python3 (Command Line Tools). A Jamf Pro
+#           API client or account that can read computers, groups, inventory and
+#           app usage. See README.md.
+#
+# Settings: Environment variables in section 1 skip the matching prompts.
+#
+# Exit codes:
+#   1    Error
+#   2    Setup problem: bad setting, missing tool, or no input
+#   129, 130, 143  Interrupted (HUP, INT, TERM)
+################################################################################
 set -uo pipefail
 export LC_ALL=C
 umask 077   # results, raw XML and temporary files are readable only by you
 
-# ============================================================================
-# 1. Settings and state
-# ============================================================================
 
+# ============================================================================
+# 1. Settings
+# ============================================================================
 readonly SCRIPT_VERSION="1.0.29"
 readonly DEFAULT_DAYS_BACK=30
 readonly MAX_DAYS_BACK=366
@@ -97,10 +111,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+
 # ============================================================================
 # 2. Helpers
 # ============================================================================
-
 # 2.1 fail: print an error to stderr and exit. Args: message, [exit code, default 1].
 fail() {
   echo "ERROR: $1" >&2
@@ -167,12 +181,14 @@ url_encode() {
   done
 }
 
-# 2.9 config_escape: escape backslashes and double quotes for a quoted curl config value. Args: text.
+# 2.9 config_escape: escape backslashes and double quotes for a quoted curl config value. Args:
+#     text.
 config_escape() {
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
-# 2.10 write_bearer_conf: write the bearer header for a token to a private curl config file, so the token
+# 2.10 write_bearer_conf: write the bearer header for a token to a private curl config file, so the
+#     token
 # never appears on a command line. Args: file, token.
 write_bearer_conf() {
   (umask 077; printf 'header = "Authorization: Bearer %s"\n' "$(config_escape "$2")" > "$1")
@@ -200,10 +216,10 @@ extract_token() {
   printf '%s' "$token"
 }
 
+
 # ============================================================================
 # 3. Authentication and HTTP
 # ============================================================================
-
 # 3.1 get_token: request a token with the chosen sign-in method and print it.
 # Credentials go through files readable only by you, never on the command line.
 get_token() {
@@ -256,7 +272,8 @@ revoke_token() {
   fi
 }
 
-# 3.4 replace_token: get a new token, check it, then revoke the old one. Used when a token expires (401)
+# 3.4 replace_token: get a new token, check it, then revoke the old one. Used when a token expires
+#     (401)
 # and before each check after the first. Exits with the real code if the new token cannot be obtained.
 replace_token() {
   local old="$TOKEN" fresh
@@ -267,13 +284,15 @@ replace_token() {
   [[ -z "$old" ]] || revoke_token "$old" >/dev/null
 }
 
-# 3.5 curl_get: one authenticated GET. Args: url, output file, [accept type]. Prints the HTTP status.
+# 3.5 curl_get: one authenticated GET. Args: url, output file, [accept type]. Prints the HTTP
+#     status.
 curl_get() {
   curl -s --proto '=https' --max-time "$CURL_MAX_TIME" -o "$2" -w '%{http_code}' \
     -K "$BEARER_CONF" -H "Accept: ${3:-application/xml}" "$1"
 }
 
-# 3.6 http_get: authenticated GET with retries for transient failures (doubling delays). Sets HTTP_STATUS.
+# 3.6 http_get: authenticated GET with retries for transient failures (doubling delays). Sets
+#     HTTP_STATUS.
 # A 401 gets a new token and one more try. Args: url, output file, [accept type].
 http_get() {
   local url="$1" out="$2" accept="${3:-application/xml}" attempt=0 delay
@@ -293,7 +312,8 @@ http_get() {
   done
 }
 
-# 3.7 check_app_usage_collection: stop if app usage collection is off, because every computer would show
+# 3.7 check_app_usage_collection: stop if app usage collection is off, because every computer would
+#     show
 # no data. If the setting cannot be read, warn and carry on.
 check_app_usage_collection() {
   local file="$WORK_DIR/collection.json" value
@@ -311,10 +331,10 @@ check_app_usage_collection() {
   esac
 }
 
+
 # ============================================================================
 # 4. Setup and prompts
 # ============================================================================
-
 # 4.1 check_settings: stop early on bad settings, before anything is sent to Jamf Pro.
 check_settings() {
   local spec name min max value
@@ -460,7 +480,8 @@ prompt_app_filter() {
   fi
 }
 
-# 4.8 days_value: print the day count if it is 1 to MAX_DAYS_BACK. Leading zeros are decimal (08 is 8).
+# 4.8 days_value: print the day count if it is 1 to MAX_DAYS_BACK. Leading zeros are decimal (08 is
+#     8).
 # Args: text.
 days_value() {
   [[ "$1" =~ ^[0-9]+$ ]] && (( 10#$1 >= 1 && 10#$1 <= MAX_DAYS_BACK )) && printf '%d' "$((10#$1))"
@@ -480,7 +501,8 @@ prompt_range() {
   done
 }
 
-# 4.10 prompt_output: choose the save folder with the macOS folder picker. If the picker is cancelled or
+# 4.10 prompt_output: choose the save folder with the macOS folder picker. If the picker is
+#     cancelled or
 # unavailable, ask for a typed path. Each session gets its own timestamped folder.
 prompt_output() {
   local base="$OUTPUT_DIR"
@@ -512,10 +534,10 @@ ask_again() {
   [[ "$answer" =~ ^[Yy]$ ]]
 }
 
+
 # ============================================================================
 # 5. Computer and group lookup
 # ============================================================================
-
 # 5.1 add_target: add one computer to the list. A computer already in the list is counted once.
 # Args: name, ID.
 add_target() {
@@ -530,7 +552,8 @@ add_target() {
   COMPUTER_IDS+=("$cid")
 }
 
-# 5.2 fetch_xml: GET a Classic API lookup. Returns 0 on 200 and 1 otherwise. Stops on 401/403, because
+# 5.2 fetch_xml: GET a Classic API lookup. Returns 0 on 200 and 1 otherwise. Stops on 401/403,
+#     because
 # every other lookup would fail the same way. Args: url, output file.
 fetch_xml() {
   http_get "$1" "$2"
@@ -627,10 +650,10 @@ ask_targets() {
   done
 }
 
-# ============================================================================
-# 6. Inventory: serial number and last check-in
-# ============================================================================
 
+# ============================================================================
+# 6. Inventory
+# ============================================================================
 # Converts one page of inventory JSON (file in argv[1]) to TSV lines: ID, name, serial, check-in date.
 # The check-in is the newer of lastCheckIn and lastContact, converted to this Mac's date.
 readonly INVENTORY_PY='
@@ -693,7 +716,8 @@ missing_from_inventory() {
   return 1
 }
 
-# 6.3 ensure_inventory: load the inventory if it is not loaded yet, or if a target is missing from it.
+# 6.3 ensure_inventory: load the inventory if it is not loaded yet, or if a target is missing from
+#     it.
 ensure_inventory() {
   if (( INVENTORY_LOADED )) && ! missing_from_inventory; then
     echo "Using the inventory loaded at $INVENTORY_LOADED_AT. Check-in dates are from then." >&2
@@ -713,7 +737,8 @@ ensure_inventory() {
   echo >&2
 }
 
-# 6.4 inv_lookup: print "serial<TAB>check-in date" for one computer ID. Missing values print as "unknown".
+# 6.4 inv_lookup: print "serial<TAB>check-in date" for one computer ID. Missing values print as
+#     "unknown".
 # Args: computer ID.
 inv_lookup() {
   awk -F'\t' -v id="$1" '
@@ -724,11 +749,12 @@ inv_lookup() {
     }' "$INVENTORY_TSV"
 }
 
+
 # ============================================================================
 # 7. Usage output
 # ============================================================================
-
-# 7.1 report_computer: fetch daily usage for one computer. Adds its rows to RUN_TSV and records its state
+# 7.1 report_computer: fetch daily usage for one computer. Adds its rows to RUN_TSV and records its
+#     state
 # in STATUS_TSV (name, ID, usage state, serial, check-in date, check-in state, usage-through date).
 # Args: index, name, ID, start date, end date, total computers.
 report_computer() {
@@ -812,7 +838,8 @@ tsv_to_csv() {
     { printf "%s,%s,%s,%s,%s,%s,%s\n", csv($1), csv($2), csv($3), csv($4), $5, csv($6), csv($7) }'
 }
 
-# 7.3 status_csv: one CSV row for each computer with no usage data or a failed request, so the CSV lists
+# 7.3 status_csv: one CSV row for each computer with no usage data or a failed request, so the CSV
+#     lists
 # every computer. Date and minutes stay blank (never 0); the app column says why.
 status_csv() {
   awk -F'\t' -v q="'" "$AWK_CSV"'
@@ -822,13 +849,15 @@ status_csv() {
     }' "$STATUS_TSV"
 }
 
-# 7.4 count_status: count computers by usage state (ok, no_data, failed). For ok computers, a check-in
+# 7.4 count_status: count computers by usage state (ok, no_data, failed). For ok computers, a
+#     check-in
 # state (recent, STALE, unknown) can be given as the second argument. Args: state, [check-in state].
 count_status() {
   awk -F'\t' -v s="$1" -v c="${2:-}" '$3 == s && (c == "" || $6 == c) { n++ } END { print n + 0 }' "$STATUS_TSV"
 }
 
-# 7.5 summarize_run: print the summary for the rows added since line $1 of RUN_TSV. Per computer and app:
+# 7.5 summarize_run: print the summary for the rows added since line $1 of RUN_TSV. Per computer and
+#     app:
 # total foreground minutes, days used, last used date. With more than PER_COMPUTER_TABLE_LIMIT computers,
 # print totals per app only. The CSV has the full detail. Args: line number.
 summarize_run() {
@@ -880,7 +909,8 @@ summarize_run() {
   fi
 }
 
-# 7.6 rank_app: rank the targets for the app filter, least foreground time first, and write SUMMARY_CSV.
+# 7.6 rank_app: rank the targets for the app filter, least foreground time first, and write
+#     SUMMARY_CSV.
 # Order: ok and recent check-in, then ok with STALE or unknown check-in, then no data, then failed.
 # Computers without usage data show "-" for minutes, so they are never read as 0. Args: line number.
 rank_app() {
@@ -1017,7 +1047,8 @@ retry_failed() {
   echo "Retry: $((before - after)) recovered, $after still failed." >&2
 }
 
-# 7.10 run_report: run one check for the current targets, then show the summary and write this check's CSV.
+# 7.10 run_report: run one check for the current targets, then show the summary and write this
+#     check's CSV.
 run_report() {
   local start end total i before after sfx=""
 
@@ -1065,10 +1096,10 @@ run_report() {
   if [[ -n "$APP_FILTER" ]]; then echo "Summary, one row per computer: $SUMMARY_CSV"; fi
 }
 
-# ============================================================================
-# 8. Session and main
-# ============================================================================
 
+# ============================================================================
+# 8. Main
+# ============================================================================
 # 8.1 cleanup: runs on exit. Revokes the token, removes temporary files, and, when running as root,
 # hands the results folder back to the user it belongs to.
 cleanup() {
